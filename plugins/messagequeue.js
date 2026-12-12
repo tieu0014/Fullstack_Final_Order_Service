@@ -47,16 +47,20 @@ async function publishToRabbitMQ(body) {
 
 module.exports = fp(async function (fastify) {
   fastify.decorate('sendMessage', async function (body) {
-    if (process.env.ORDER_QUEUE_USERNAME && process.env.ORDER_QUEUE_PASSWORD) {
+    const host = process.env.ORDER_QUEUE_HOSTNAME || process.env.AZURE_SERVICEBUS_FULLYQUALIFIEDNAMESPACE
+    const isServiceBus = host.endsWith('.servicebus.windows.net')
+    if (process.env.ORDER_QUEUE_USERNAME && process.env.ORDER_QUEUE_PASSWORD && !isServiceBus) {
       return publishToRabbitMQ(body)
     }
-    if (process.env.USE_WORKLOAD_IDENTITY_AUTH !== 'true') {
-      throw new Error('Order queue credentials are missing')
+    if (process.env.USE_WORKLOAD_IDENTITY_AUTH === 'true') {
+      const { DefaultAzureCredential } = require('@azure/identity')
+      throw new Error('Unsupported authentication type, not implemented')
     }
+    const { AzureNamedKeyCredential } = require("@azure/core-auth")
     const { ServiceBusClient } = require('@azure/service-bus')
-    const { DefaultAzureCredential } = require('@azure/identity')
-    const host = process.env.ORDER_QUEUE_HOSTNAME || process.env.AZURE_SERVICEBUS_FULLYQUALIFIEDNAMESPACE
-    const client = new ServiceBusClient(host, new DefaultAzureCredential())
+
+    const credential = new AzureNamedKeyCredential(process.env.ORDER_QUEUE_USERNAME, process.env.ORDER_QUEUE_PASSWORD);
+    const client = new ServiceBusClient(host, credential)
     try {
       const sender = client.createSender(process.env.ORDER_QUEUE_NAME)
       await sender.sendMessages({ body: body.toString() })

@@ -63,7 +63,7 @@ module.exports = fp(async function (fastify) {
     const client = new ServiceBusClient(host, credential)
     try {
       const sender = client.createSender(process.env.ORDER_QUEUE_NAME)
-      await sender.sendMessages({ body: body.toString() })
+      await sender.sendMessages({ body: body })
     } finally {
       await client.close()
     }
